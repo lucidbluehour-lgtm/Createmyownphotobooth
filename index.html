@@ -96,6 +96,52 @@
   .thumb { aspect-ratio: 4 / 3; border-radius: 10px; background: #f3ecf0; overflow: hidden; border: 1.5px dashed var(--line); }
   .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
   #result { width: 100%; max-height: 70vh; object-fit: contain; border-radius: 12px; display: block; margin: 0 auto; box-shadow: 0 6px 20px rgba(0,0,0,.12); }
+  /* ---- 우디 + 앤틱 톤 (설정·촬영·결과 화면) ---- */
+  :root { --accent: #8a6d3b; --card: #f5ecd7; --ink: #3b2a1a; --muted: #7a6244; --line: #d9c9a3; }
+  body {
+    font-family: 'Gowun Batang', 'Malgun Gothic', serif;
+    background-color: #5a3a22;
+    background-image:
+      repeating-linear-gradient(90deg, rgba(0,0,0,.09) 0 2px, transparent 2px 11px),
+      repeating-linear-gradient(0deg, rgba(255,220,170,.05) 0 1px, transparent 1px 5px),
+      linear-gradient(135deg, #6b4428, #4a2e19 60%, #5a3a22);
+    background-attachment: fixed;
+    color: var(--ink);
+  }
+  header h1 { font-family: 'Gowun Batang', serif; color: #f5ecd7; font-weight: 700; }
+  header p { color: #d9c9a3; }
+  .card {
+    background: var(--card); border-radius: 4px; border: 1px solid var(--line);
+    box-shadow: 0 16px 40px rgba(0,0,0,.35), inset 0 0 40px rgba(120,80,30,.12);
+  }
+  .label { color: var(--muted); font-family: 'Gowun Batang', serif; letter-spacing: .05em; }
+  .chip {
+    background: #faf3e3; border: 1px solid var(--line); color: var(--ink);
+    font-family: 'Gowun Batang', serif; border-radius: 2px;
+  }
+  .chip.on { background: var(--ink); color: #f5ecd7; border-color: var(--ink); }
+  .swatch { box-shadow: 0 0 0 1px #8a6d3b; }
+  .swatch.on { box-shadow: 0 0 0 3px var(--ink); }
+  #text {
+    background: #faf3e3; border: 1px solid var(--line); border-radius: 2px;
+    font-family: 'Gowun Batang', serif; color: var(--ink);
+  }
+  .btn {
+    background: var(--accent); color: #f5ecd7; border-radius: 2px;
+    font-family: 'Gowun Batang', serif; letter-spacing: .08em;
+    box-shadow: inset 0 0 0 2px #f5ecd7, inset 0 0 0 3px var(--accent);
+  }
+  .btn:hover { background: #6f5630; }
+  .btn.ghost { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--muted); }
+  .hint { color: var(--muted); }
+  .stage {
+    background: #3b2a1a; border-radius: 4px; border: 6px solid #f5ecd7;
+    box-shadow: 0 8px 24px rgba(0,0,0,.3);
+  }
+  .badge { background: rgba(59,42,26,.8); font-family: 'Gowun Batang', serif; letter-spacing: .05em; }
+  #count { font-family: 'Gowun Batang', serif; }
+  .thumb { background: #ead9b8; border: 1px dashed var(--muted); border-radius: 2px; }
+  #result { border: 8px solid #fffaf0; border-radius: 2px; box-shadow: 0 10px 28px rgba(0,0,0,.35); }
 </style>
 </head>
 <body>
