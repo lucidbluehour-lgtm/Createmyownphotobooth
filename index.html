@@ -84,7 +84,7 @@
       <input id="text" type="text" maxlength="20" value="create by nubo">
 
       <button class="btn" id="go">촬영 시작</button>
-      <p class="hint">카메라가 켜지면 한 번 더 눌러 촬영 시작 · 첫 컷은 10초 후, 이후 컷은 3초 카운트다운</p>
+      <p class="hint">카메라가 켜지면 한 번 더 눌러 촬영 시작 · 첫 컷은 10초 후, 이후 컷은 7초 카운트다운</p>
     </div>
   </section>
 
@@ -121,7 +121,7 @@
 (() => {
   const MAX_SHOTS = 4;   // 컷 수 선택 범위: 1~4컷
   const FIRST_DELAY = 10;   // 시작 버튼 후 첫 컷까지 대기 시간(초)
-  const SHOT_DELAY = 3;     // 두 번째 컷부터의 카운트다운(초)
+  const SHOT_DELAY = 7;     // 두 번째 컷부터의 카운트다운(초)
   const SHOT_W = 600, SHOT_H = 450;           // 4:3 한 컷 크기
   // 프레임 색: 파스텔 4종 + 화이트 / 블랙
   const COLORS = [
