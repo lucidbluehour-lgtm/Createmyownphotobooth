@@ -76,6 +76,9 @@
   <section id="s-start" class="screen active">
     <div class="card">
       <div class="label">필터</div>
+      <div class="label">컷 수</div>
+      <div class="chips" id="counts"></div>
+
       <div class="label">프레임 색</div>
       <div class="chips" id="colors"></div>
 
@@ -116,7 +119,7 @@
 
 <script>
 (() => {
-  const SHOTS = 4;
+  const MAX_SHOTS = 4;   // 컷 수 선택 범위: 1~4컷
   const FIRST_DELAY = 10;   // 시작 버튼 후 첫 컷까지 대기 시간(초)
   const SHOT_DELAY = 3;     // 두 번째 컷부터의 카운트다운(초)
   const SHOT_W = 600, SHOT_H = 450;           // 4:3 한 컷 크기
@@ -203,7 +206,7 @@
 
   const $ = id => document.getElementById(id);
   const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const state = { filter: 'i6', color: COLORS[0], text: 'create by nubo', shots: [], stream: null };
+  const state = { filter: 'i6', count: MAX_SHOTS, color: COLORS[0], text: 'create by nubo', shots: [], stream: null };
   let runId = 0;  // 취소 시 진행 중인 촬영 루프를 끊기 위한 토큰
 
   // ---------- 설정 UI ----------
@@ -231,6 +234,17 @@
     };
     $('colors').appendChild(b);
   });
+
+  for (let n = 1; n <= MAX_SHOTS; n++) {
+    const b = document.createElement('button');
+    b.className = 'chip' + (n === state.count ? ' on' : '');
+    b.textContent = `${n}컷`;
+    b.onclick = () => {
+      state.count = n;
+      document.querySelectorAll('#counts .chip').forEach(el => el.classList.toggle('on', el === b));
+    };
+    $('counts').appendChild(b);
+  }
 
   $('text').addEventListener('input', e => state.text = e.target.value.trim());
 
@@ -356,7 +370,8 @@
   function renderThumbs() {
     const box = $('thumbs');
     box.innerHTML = '';
-    for (let i = 0; i < SHOTS; i++) {
+    box.style.gridTemplateColumns = `repeat(${state.count}, 1fr)`;
+    for (let i = 0; i < state.count; i++) {
       const d = document.createElement('div');
       d.className = 'thumb';
       if (state.shots[i]) {
@@ -391,9 +406,9 @@
     $('ready').style.display = 'none';
     await sleep(300);
 
-    for (let i = 0; i < SHOTS; i++) {
+    for (let i = 0; i < state.count; i++) {
       if (my !== runId) return;
-      $('progress').textContent = `${i + 1} / ${SHOTS}`;
+      $('progress').textContent = `${i + 1} / ${state.count}`;
       if (!await countdown(i === 0 ? FIRST_DELAY : SHOT_DELAY, my)) return;
       flash();
       state.shots.push(grabFrame());
@@ -417,7 +432,8 @@
   function buildStrip() {
     const pad = 40, gap = 22, top = 40, footer = 130;
     const W = SHOT_W + pad * 2;
-    const H = top + SHOTS * SHOT_H + (SHOTS - 1) * gap + footer;
+    const n = state.shots.length;
+    const H = top + n * SHOT_H + (n - 1) * gap + footer;
     const c = document.createElement('canvas');
     c.width = W; c.height = H;
     const ctx = c.getContext('2d');
