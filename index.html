@@ -148,6 +148,18 @@
       sat: 0.85, grain: 8, blur: 0.6 },              // 차분하고 부드러운 질감
 
     // 쿨톤, 높은 대비, 강한 샤프닝 + 노이즈 (자글자글)
+    // 6s: 1200만 화소, 선명도는 살리고 보정은 담백한 웜 레트로
+    { id: 'i6s', name: 'iPhone 6s',
+      wb: [1.04, 1.01, 0.93],
+      curve: x => sCurve(clamp(x * 1.02), 0.04),
+      sat: 0.95, grain: 5, blur: 0.15, sharp: 0.5 },
+
+    // SE 1세대: 6보다 조금 어둡고 따뜻하며, 빈티지 감성이 강함
+    { id: 'se', name: 'iPhone SE',
+      wb: [1.08, 1.02, 0.88],
+      curve: x => sCurve(clamp(x * 0.95 - 0.02), 0.06),
+      sat: 0.9, grain: 9, blur: 0.4, sharp: 0.3 },
+
     { id: 'i7', name: 'iPhone 7',
       wb: [0.96, 1.0, 1.06],                        // 쿨 톤
       curve: x => sCurve(clamp(x * 1.05 + 0.06), 0.02), // 밝고 하얗게 뜨는 톤
