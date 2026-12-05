@@ -122,30 +122,59 @@
     { name: '화이트', c: '#ffffff', ink: '#2b2231' },
     { name: '블랙',   c: '#1c1c1e', ink: '#ffffff' },
   ];
-  // css: 미리보기용 / fn: 저장 이미지의 색 변환 / grain: 입자감 / vig: 가장자리 어둡기
-  const FILTERS = {
-    iphone6s: {
-      name: '아이폰 6S', css: 'sepia(.15) saturate(.9) brightness(1.06) contrast(.95)', grain: 6, vig: .18,
-      fn: (r, g, b) => {
-        const y = .3*r + .59*g + .11*b, m = .88;           // 채도 살짝 낮춤
-        const sr = r*m + y*(1 - m), sg = g*m + y*(1 - m), sb = b*m + y*(1 - m);
-        return [sr*.97 + 14, sg*.97 + 11, sb*.86 + 10];     // 따뜻한 노란기, 검은 부분 들뜸
-      } },
-    iphone7: {
-      name: '아이폰 7', css: 'contrast(1.06) saturate(1.05) hue-rotate(-4deg) brightness(1.02)', grain: 3, vig: .1,
-      fn: (r, g, b) => {
-        const c = v => (v - 128) * 1.07 + 128;               // 대비 살짝 증가
-        return [c(r) * .98, c(g), c(b) * 1.04 + 4];          // 약간 시원한 톤
-      } },
-    bw: {
-      name: '흑백', css: 'grayscale(1) contrast(1.08)', grain: 4, vig: .12,
-      fn: (r, g, b) => { const y = .299*r + .587*g + .114*b; return [y, y, y]; } },
-    none: { name: '원본', css: 'none', fn: null, grain: 0, vig: 0 },
-  };
+  // ---- 올드폰 필터 설정 ----
+  // 처리 순서: 화이트밸런스(wb) → 톤 커브(curve) → 샤프닝(sharp) → 채도(sat) → 노이즈(grain)
+  // blur는 그리기 전에 캔버스 필터로 적용 (blur(값 × 출력너비/800 px))
+  const clamp = v => v < 0 ? 0 : v > 1 ? 1 : v;
+  // k > 0 이면 대비 증가, k < 0 이면 대비 감소
+  const sCurve = (x, k) => x - k * Math.sin(2 * Math.PI * x) / (2 * Math.PI);
+
+  const FILTER_LIST = [
+    { id: 'orig', name: '원본',
+      wb: [1, 1, 1], curve: x => x,
+      sat: 1, grain: 0, blur: 0, css: 'none' },
+
+    // 하이라이트 날림, 노란 웜톤, 낮은 채도, 부드러움 + 약한 노이즈
+    { id: 'i6', name: 'iPhone 6',
+      wb: [1.05, 1.02, 0.9],
+      curve: x => sCurve(clamp(x * 1.08 + 0.01), -0.08),
+      sat: 0.88, grain: 10, blur: 0.55,
+      css: 'sepia(.12) saturate(.88) contrast(.97) brightness(1.03)' },
+
+    // 쿨톤, 높은 대비, 강한 샤프닝 + 노이즈 (자글자글)
+    { id: 'i7', name: 'iPhone 7',
+      wb: [0.95, 1.0, 1.07],
+      curve: x => sCurve(x, 0.14),
+      sat: 1.08, grain: 13, blur: 0, sharp: 0.9,
+      css: 'contrast(1.12) saturate(1.08) hue-rotate(-4deg)' },
+
+    // 스마트 HDR: 그림자 올리고 하이라이트 압축, 웜톤, 매끈한 피부
+    { id: 'xs', name: 'iPhone XS',
+      wb: [1.05, 0.98, 0.95],
+      curve: x => {
+        let y = Math.pow(x, 0.8);
+        y = y < 0.7 ? y : 0.7 + (y - 0.7) * 0.75;
+        return sCurve(y, -0.1);
+      },
+      sat: 1.03, grain: 0, blur: 0.9,
+      css: 'sepia(.08) saturate(1.03) brightness(1.04)' },
+  ];
+
+  // 채널별 LUT 미리 계산 (R, G, B 각 256단계)
+  const FILTERS = {};
+  for (const f of FILTER_LIST) {
+    f.lut = [0, 1, 2].map(c => {
+      const a = new Uint8ClampedArray(256);
+      for (let v = 0; v < 256; v++)
+        a[v] = Math.round(clamp(f.curve(clamp(v / 255 * f.wb[c]))) * 255);
+      return a;
+    });
+    FILTERS[f.id] = f;
+  }
 
   const $ = id => document.getElementById(id);
   const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const state = { filter: 'iphone6s', color: COLORS[0], text: 'create by nubo', shots: [], stream: null };
+  const state = { filter: 'i6', color: COLORS[0], text: 'create by nubo', shots: [], stream: null };
   let runId = 0;  // 취소 시 진행 중인 촬영 루프를 끊기 위한 토큰
 
   // ---------- 설정 UI ----------
@@ -203,19 +232,46 @@
   // ---------- 촬영 ----------
   function applyFilter(ctx, w, h, key) {
     const f = FILTERS[key];
-    if (!f.fn && !f.grain && !f.vig) return;
+    if (f.id === 'orig') return;
     const img = ctx.getImageData(0, 0, w, h);
     const d = img.data;
-    for (let i = 0, p = 0; i < d.length; i += 4, p++) {
-      let r = d[i], g = d[i + 1], b = d[i + 2];
-      if (f.fn) [r, g, b] = f.fn(r, g, b);
-      if (f.grain) { const n = (Math.random() - .5) * 2 * f.grain; r += n; g += n; b += n; }
-      if (f.vig) {
-        const x = (p % w) / w - .5, y = Math.floor(p / w) / h - .5;
-        const k = 1 - f.vig * (x * x + y * y) * 2.6;      // 가장자리로 갈수록 어둡게
-        r *= k; g *= k; b *= k;
+
+    // 1) 화이트밸런스 + 톤 커브 (LUT 한 번에 적용)
+    for (let i = 0; i < d.length; i += 4) {
+      d[i] = f.lut[0][d[i]];
+      d[i + 1] = f.lut[1][d[i + 1]];
+      d[i + 2] = f.lut[2][d[i + 2]];
+    }
+
+    // 2) 샤프닝: 주변 4픽셀 평균과의 차이를 증폭 (가장자리 제외)
+    if (f.sharp) {
+      const src = new Uint8ClampedArray(d);
+      const k = f.sharp, row = w * 4;
+      for (let y = 1; y < h - 1; y++) {
+        for (let x = 1; x < w - 1; x++) {
+          const i = y * row + x * 4;
+          for (let c = 0; c < 3; c++) {
+            const avg = (src[i - 4 + c] + src[i + 4 + c] + src[i - row + c] + src[i + row + c]) / 4;
+            d[i + c] = src[i + c] + k * (src[i + c] - avg);
+          }
+        }
       }
-      d[i] = r; d[i + 1] = g; d[i + 2] = b;               // Uint8ClampedArray가 0~255로 자동 보정
+    }
+
+    // 3) 채도 + 4) 노이즈 (한 번의 루프로 처리)
+    for (let i = 0; i < d.length; i += 4) {
+      let r = d[i], g = d[i + 1], b = d[i + 2];
+      if (f.sat !== 1) {
+        const y = .299 * r + .587 * g + .114 * b;
+        r = y + (r - y) * f.sat;
+        g = y + (g - y) * f.sat;
+        b = y + (b - y) * f.sat;
+      }
+      if (f.grain) {
+        const n = (Math.random() + Math.random() - 1) * f.grain;  // 가우시안에 가까운 입자
+        r += n; g += n; b += n;
+      }
+      d[i] = r; d[i + 1] = g; d[i + 2] = b;   // Uint8ClampedArray가 0~255로 자동 보정
     }
     ctx.putImageData(img, 0, 0);
   }
@@ -232,7 +288,12 @@
     c.width = SHOT_W; c.height = SHOT_H;
     const ctx = c.getContext('2d');
     ctx.translate(SHOT_W, 0); ctx.scale(-1, 1);   // 미리보기와 같이 좌우 반전
+    const f = FILTERS[state.filter];
+    // blur는 그리기 전에 캔버스 필터로 적용 (출력 너비 기준 800px 대비 비율)
+    // 일부 구형 Safari는 ctx.filter를 지원하지 않아 그때는 블러를 건너뜀
+    if (f.blur && 'filter' in ctx) ctx.filter = `blur(${(f.blur * SHOT_W / 800).toFixed(2)}px)`;
     ctx.drawImage(v, sx, sy, sw, sh, 0, 0, SHOT_W, SHOT_H);
+    ctx.filter = 'none';
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     applyFilter(ctx, SHOT_W, SHOT_H, state.filter);
     return c;
