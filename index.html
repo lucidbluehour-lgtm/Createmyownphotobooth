@@ -79,7 +79,7 @@
       <input id="text" type="text" maxlength="20" value="create by nubo">
 
       <button class="btn" id="go">촬영 시작</button>
-      <p class="hint">카운트다운 3초 · 4컷 자동 촬영 · 카메라 권한이 필요해요</p>
+      <p class="hint">첫 컷은 10초 후, 이후 컷은 3초 카운트다운 · 4컷 자동 촬영</p>
     </div>
   </section>
 
@@ -110,6 +110,8 @@
 <script>
 (() => {
   const SHOTS = 4;
+  const FIRST_DELAY = 10;   // 시작 버튼 후 첫 컷까지 대기 시간(초)
+  const SHOT_DELAY = 3;     // 두 번째 컷부터의 카운트다운(초)
   const SHOT_W = 600, SHOT_H = 450;           // 4:3 한 컷 크기
   // 프레임 색: 파스텔 4종 + 화이트 / 블랙
   const COLORS = [
@@ -287,7 +289,7 @@
     for (let i = 0; i < SHOTS; i++) {
       if (my !== runId) return;
       $('progress').textContent = `${i + 1} / ${SHOTS}`;
-      if (!await countdown(3, my)) return;
+      if (!await countdown(i === 0 ? FIRST_DELAY : SHOT_DELAY, my)) return;
       flash();
       state.shots.push(grabFrame());
       renderThumbs();
