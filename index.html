@@ -171,9 +171,10 @@
 
     // 캐논 IXUS: 2000년대 CCD 디카 느낌, 선명한 샤프닝과 약간 높은 채도, 그림자 노이즈
     { id: 'ixus', name: 'Canon IXUS',
-      wb: [1.0, 1.0, 0.94],
-      curve: x => sCurve(x, 0.1),
-      sat: 1.12, grain: 9, blur: 0, sharp: 1.1 },
+      wb: [1.04, 1.0, 0.92],                       // 따뜻한 필름 살색
+      curve: x => sCurve(clamp(x * 1.05), 0.16),   // 플래시 느낌의 밝고 대비 있는 톤
+      sat: 1.18, grain: 9, blur: 0.35, sharp: 0.8  // 500만 화소 특유의 약한 부드러움
+    },
   ];
 
   // 채널별 LUT 미리 계산 (R, G, B 각 256단계)
