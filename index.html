@@ -79,7 +79,7 @@
       <input id="text" type="text" maxlength="20" value="create by nubo">
 
       <button class="btn" id="go">촬영 시작</button>
-      <p class="hint">첫 컷은 10초 후, 이후 컷은 3초 카운트다운 · 4컷 자동 촬영</p>
+      <p class="hint">카메라가 켜지면 한 번 더 눌러 촬영 시작 · 첫 컷은 10초 후, 이후 컷은 3초 카운트다운</p>
     </div>
   </section>
 
@@ -93,6 +93,7 @@
         <div class="badge" id="progress">준비 중…</div>
       </div>
       <div class="thumbs" id="thumbs"></div>
+      <button class="btn" id="ready" style="display:none">준비 완료 · 촬영 시작</button>
       <button class="btn ghost" id="cancel">취소</button>
     </div>
   </section>
@@ -345,7 +346,14 @@
     }
     if (my !== runId) return;
     renderThumbs();
-    await sleep(800);
+
+    // 카메라가 뜨면 사용자가 한 번 더 누를 때까지 대기
+    $('progress').textContent = '자리를 잡고 버튼을 눌러 주세요';
+    $('ready').style.display = 'block';
+    await new Promise(resolve => $('ready').addEventListener('click', resolve, { once: true }));
+    if (my !== runId) return;
+    $('ready').style.display = 'none';
+    await sleep(300);
 
     for (let i = 0; i < SHOTS; i++) {
       if (my !== runId) return;
@@ -365,6 +373,7 @@
     runId++;
     stopCamera();
     $('count').textContent = '';
+    $('ready').style.display = 'none';
     show('start');
   }
 
