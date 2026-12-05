@@ -110,7 +110,8 @@
       <div class="label">필터</div>
       <div class="chips" id="result-filters" style="margin-bottom:14px"></div>
       <img id="result" alt="완성된 포토 스트립">
-      <button class="btn" id="save">저장하기</button>
+      <button class="btn" id="save">사진 앱에 저장</button>
+      <p class="hint">아이폰은 공유 창에서 '이미지 저장'을 누르면 사진 앱에 바로 저장됩니다</p>
       <button class="btn ghost" id="again">처음으로</button>
     </div>
   </section>
@@ -459,10 +460,22 @@
   }
 
   let stripURL = '';
+  let stripFile = null;
+
+  // 데이터 URL을 File로 바꿈 (공유 시트에 넘기기 위해 동기 처리 — 클릭 직후 바로 호출돼야 함)
+  function dataURLtoFile(url, name) {
+    const [head, b64] = url.split(',');
+    const mime = head.match(/:(.*?);/)[1];
+    const bin = atob(b64);
+    const arr = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return new File([arr], name, { type: mime });
+  }
   // 현재 선택한 필터로 스트립을 다시 그림 (필터를 누를 때마다 호출)
   function renderResult() {
     if (!state.shots.length) return;
     stripURL = buildStrip().toDataURL('image/png');
+    stripFile = dataURLtoFile(stripURL, `photobooth-${Date.now()}.png`);
     $('result').src = stripURL;
   }
 
@@ -471,10 +484,21 @@
     show('result');
   }
 
-  $('save').onclick = () => {
+  $('save').onclick = async () => {
+    if (!stripFile) return;
+    // 1순위: 공유 시트 → '이미지 저장'으로 사진 앱에 바로 저장 (iOS 15+, Android Chrome 등)
+    if (navigator.canShare?.({ files: [stripFile] })) {
+      try {
+        await navigator.share({ files: [stripFile], title: '포토부스' });
+        return;
+      } catch (e) {
+        if (e.name === 'AbortError') return;   // 사용자가 공유 창을 닫은 경우
+      }
+    }
+    // 2순위: 파일로 다운로드 (데스크톱 등)
     const a = document.createElement('a');
     a.href = stripURL;
-    a.download = `photobooth-${Date.now()}.png`;
+    a.download = stripFile.name;
     document.body.appendChild(a);
     a.click();
     a.remove();
