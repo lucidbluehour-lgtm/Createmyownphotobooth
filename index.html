@@ -45,7 +45,8 @@
   .hint { text-align: center; color: var(--muted); font-size: 13px; margin: 14px 0 0; }
 
   .stage { position: relative; width: 100%; aspect-ratio: 4 / 3; border-radius: 16px; overflow: hidden; background: #2a2630; }
-  #video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); display: block; }
+  #video { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }   /* 원본 스트림은 숨기고 캔버스로 미리보기 */
+  #preview { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
   #count {
     position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
     font-size: 120px; font-weight: 800; color: #fff; text-shadow: 0 4px 24px rgba(0,0,0,.35); pointer-events: none;
@@ -94,6 +95,7 @@
     <div class="card">
       <div class="stage">
         <video id="video" playsinline muted></video>
+        <canvas id="preview"></canvas>
         <div id="count"></div>
         <div id="flash"></div>
         <div class="badge" id="progress">준비 중…</div>
@@ -139,21 +141,19 @@
   const FILTER_LIST = [
     { id: 'orig', name: '원본',
       wb: [1, 1, 1], curve: x => x,
-      sat: 1, grain: 0, blur: 0, css: 'none' },
+      sat: 1, grain: 0, blur: 0 },
 
     // 하이라이트 날림, 노란 웜톤, 낮은 채도, 부드러움 + 약한 노이즈
     { id: 'i6', name: 'iPhone 6',
       wb: [1.05, 1.02, 0.9],
       curve: x => sCurve(clamp(x * 1.08 + 0.01), -0.08),
-      sat: 0.88, grain: 10, blur: 0.55,
-      css: 'sepia(.12) saturate(.88) contrast(.97) brightness(1.03)' },
+      sat: 0.88, grain: 10, blur: 0.55 },
 
     // 쿨톤, 높은 대비, 강한 샤프닝 + 노이즈 (자글자글)
     { id: 'i7', name: 'iPhone 7',
       wb: [0.95, 1.0, 1.07],
       curve: x => sCurve(x, 0.14),
-      sat: 1.08, grain: 13, blur: 0, sharp: 0.9,
-      css: 'contrast(1.12) saturate(1.08) hue-rotate(-4deg)' },
+      sat: 1.08, grain: 13, blur: 0, sharp: 0.9 },
 
     // 스마트 HDR: 그림자 올리고 하이라이트 압축, 웜톤, 매끈한 피부
     { id: 'xs', name: 'iPhone XS',
@@ -163,22 +163,19 @@
         y = y < 0.7 ? y : 0.7 + (y - 0.7) * 0.75;
         return sCurve(y, -0.1);
       },
-      sat: 1.03, grain: 0, blur: 0.9,
-      css: 'sepia(.08) saturate(1.03) brightness(1.04)' },
+      sat: 1.03, grain: 0, blur: 0.9 },
 
     // 윈도우 Y2K: 저해상도 웹캠 느낌, 푸른 기운, 높은 대비와 채도
     { id: 'y2k', name: 'Y2K 윈도우',
       wb: [0.92, 1.0, 1.12],
       curve: x => sCurve(clamp(x * 1.04 + 0.02), 0.2),
-      sat: 1.25, grain: 8, blur: 0.6, sharp: 0.3,
-      css: 'contrast(1.15) saturate(1.3) hue-rotate(-10deg) brightness(1.05)' },
+      sat: 1.25, grain: 8, blur: 0.6, sharp: 0.3 },
 
     // 캐논 IXUS: 2000년대 CCD 디카 느낌, 선명한 샤프닝과 약간 높은 채도, 그림자 노이즈
     { id: 'ixus', name: 'Canon IXUS',
       wb: [1.0, 1.0, 0.94],
       curve: x => sCurve(x, 0.1),
-      sat: 1.12, grain: 9, blur: 0, sharp: 1.1,
-      css: 'contrast(1.1) saturate(1.15) sepia(.05)' },
+      sat: 1.12, grain: 9, blur: 0, sharp: 1.1 },
   ];
 
   // 채널별 LUT 미리 계산 (R, G, B 각 256단계)
@@ -206,7 +203,6 @@
     b.onclick = () => {
       state.filter = key;
       document.querySelectorAll('#filters .chip').forEach(el => el.classList.toggle('on', el === b));
-      $('video').style.filter = f.css;
     };
     $('filters').appendChild(b);
   });
@@ -240,15 +236,52 @@
     });
     const v = $('video');
     v.srcObject = state.stream;
-    v.style.filter = FILTERS[state.filter].css;
     await v.play();
   }
 
   function stopCamera() {
+    stopPreview();
     state.stream?.getTracks().forEach(t => t.stop());
     state.stream = null;
     $('video').srcObject = null;
   }
+
+  // ---------- 실시간 미리보기 (선택한 필터의 색 변환을 그대로 적용) ----------
+  let previewId = 0;
+  function startPreview() {
+    const v = $('video'), cv = $('preview'), ctx = cv.getContext('2d');
+    const PW = 320, PH = 240;
+    cv.width = PW; cv.height = PH;
+    const id = ++previewId;
+    const loop = () => {
+      if (id !== previewId || !state.stream) return;
+      const vw = v.videoWidth, vh = v.videoHeight;
+      if (!vw) { requestAnimationFrame(loop); return; }
+      let sw = vw, sh = vw * 3 / 4;
+      if (sh > vh) { sh = vh; sw = vh * 4 / 3; }
+      const sx = (vw - sw) / 2, sy = (vh - sh) / 2;
+      ctx.save(); ctx.translate(PW, 0); ctx.scale(-1, 1);   // 좌우 반전
+      ctx.drawImage(v, sx, sy, sw, sh, 0, 0, PW, PH);
+      ctx.restore();
+
+      const f = FILTERS[state.filter];
+      if (f.id !== 'orig') {
+        const img = ctx.getImageData(0, 0, PW, PH), d = img.data;
+        for (let i = 0; i < d.length; i += 4) {
+          let r = f.lut[0][d[i]], g = f.lut[1][d[i + 1]], b = f.lut[2][d[i + 2]];
+          if (f.sat !== 1) {
+            const y = .299 * r + .587 * g + .114 * b;
+            r = y + (r - y) * f.sat; g = y + (g - y) * f.sat; b = y + (b - y) * f.sat;
+          }
+          d[i] = r; d[i + 1] = g; d[i + 2] = b;
+        }
+        ctx.putImageData(img, 0, 0);
+      }
+      requestAnimationFrame(loop);
+    };
+    loop();
+  }
+  function stopPreview() { previewId++; }
 
   // ---------- 촬영 ----------
   function applyFilter(ctx, w, h, key) {
@@ -366,6 +399,7 @@
     }
     if (my !== runId) return;
     renderThumbs();
+    startPreview();
 
     // 카메라가 뜨면 사용자가 한 번 더 누를 때까지 대기
     $('progress').textContent = '자리를 잡고 버튼을 눌러 주세요';
