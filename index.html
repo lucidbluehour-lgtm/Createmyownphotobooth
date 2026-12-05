@@ -99,6 +99,7 @@
       </div>
       <div class="thumbs" id="thumbs"></div>
       <button class="btn" id="ready" style="display:none">준비 완료 · 촬영 시작</button>
+      <button class="btn ghost" id="flip" style="display:none">카메라 전환</button>
       <button class="btn ghost" id="cancel">취소</button>
     </div>
   </section>
@@ -204,7 +205,7 @@
 
   const $ = id => document.getElementById(id);
   const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const state = { filter: 'i6', count: MAX_SHOTS, color: COLORS[0], text: 'create by nubo', shots: [], stream: null };
+  const state = { facing: 'user', filter: 'i6', count: MAX_SHOTS, color: COLORS[0], text: 'create by nubo', shots: [], stream: null };
   let runId = 0;  // 취소 시 진행 중인 촬영 루프를 끊기 위한 토큰
 
   // ---------- 설정 UI ----------
@@ -255,11 +256,12 @@
   async function startCamera() {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('unsupported');
     state.stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 960 } },
+      video: { facingMode: { ideal: state.facing }, width: { ideal: 1280 }, height: { ideal: 960 } },
       audio: false,
     });
     const v = $('video');
     v.srcObject = state.stream;
+    v.style.transform = state.facing === 'user' ? 'scaleX(-1)' : 'none';   // 전면만 좌우 반전
     await v.play();
   }
 
@@ -342,7 +344,7 @@
     const c = document.createElement('canvas');
     c.width = SHOT_W; c.height = SHOT_H;
     const ctx = c.getContext('2d');
-    ctx.translate(SHOT_W, 0); ctx.scale(-1, 1);   // 미리보기와 같이 좌우 반전
+    if (state.facing === 'user') { ctx.translate(SHOT_W, 0); ctx.scale(-1, 1); }   // 전면 카메라만 좌우 반전
     ctx.drawImage(v, sx, sy, sw, sh, 0, 0, SHOT_W, SHOT_H);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     return c;   // 필터 없는 원본 컷 (필터는 결과 화면에서 적용)
@@ -399,9 +401,11 @@
     // 카메라가 뜨면 사용자가 한 번 더 누를 때까지 대기
     $('progress').textContent = '자리를 잡고 버튼을 눌러 주세요';
     $('ready').style.display = 'block';
+    $('flip').style.display = 'block';
     await new Promise(resolve => $('ready').addEventListener('click', resolve, { once: true }));
     if (my !== runId) return;
     $('ready').style.display = 'none';
+    $('flip').style.display = 'none';
     await sleep(300);
 
     for (let i = 0; i < state.count; i++) {
@@ -423,6 +427,7 @@
     stopCamera();
     $('count').textContent = '';
     $('ready').style.display = 'none';
+    $('flip').style.display = 'none';
     show('start');
   }
 
@@ -475,8 +480,22 @@
     a.remove();
   };
 
+  // ---------- 카메라 전환 (전면 ↔ 후면) ----------
+  async function flipCamera() {
+    state.facing = state.facing === 'user' ? 'environment' : 'user';
+    stopCamera();
+    try {
+      await startCamera();
+    } catch (e) {
+      alert('카메라를 전환할 수 없어요. 이 기기에 다른 카메라가 없을 수 있습니다.');
+      state.facing = state.facing === 'user' ? 'environment' : 'user';
+      await startCamera().catch(() => {});
+    }
+  }
+
   // ---------- 버튼 ----------
   $('go').onclick = startSession;
+  $('flip').onclick = flipCamera;
   $('cancel').onclick = cancelSession;
   $('again').onclick = () => { state.shots = []; $('result').src = ''; show('start'); };
 })();
